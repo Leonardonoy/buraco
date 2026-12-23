@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Buraco · placar</title>
+<meta name="theme-color" content="#1f6f4a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Buraco">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icone-192.png">
+<link rel="icon" href="icone-192.png">
+<style>
+  :root { --fundo:#f3efe6; --papel:#fff; --tinta:#1d1d1b; --suave:#6b665c; --linha:#ddd6c8;
+          --feltro:#1f6f4a; --feltro2:#e3f1e8; --verm:#c62828; --aviso:#b45309; --aviso2:#fff4e0; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--fundo); color:var(--tinta); font:16px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+         padding-bottom:calc(210px + env(safe-area-inset-bottom, 0px)); -webkit-tap-highlight-color:transparent; }
+  header { background:var(--feltro); color:#fff; padding:calc(12px + env(safe-area-inset-top, 0px)) 14px 12px; position:sticky; top:0; z-index:5; }
+  header h1 { margin:0; font-size:17px; font-weight:600; letter-spacing:.02em; }
+  .cab { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:7px; }
+  .cab .bt { background:rgba(255,255,255,.16); border-color:transparent; color:#fff; padding:5px 12px; }
+  .seg { display:inline-flex; border-radius:9px; overflow:hidden; background:rgba(255,255,255,.16); margin-right:auto; }
+  .seg button { border:0; background:none; color:#fff; padding:5px 11px; font-size:14px; cursor:pointer; }
+  .seg button.on { background:#fff; color:var(--feltro); font-weight:650; }
+  #historico { overflow-x:auto; }
+  #painel { position:fixed; inset:0; background:rgba(0,0,0,.6); display:none; align-items:flex-start; justify-content:center; z-index:12;
+            padding:calc(56px + env(safe-area-inset-top, 0px)) 14px 14px; overflow:auto; }
+  #painel .caixa { background:var(--papel); border-radius:14px; padding:16px; width:100%; max-width:440px; }
+  #painel h3 { margin:0 0 4px; font-size:18px; }
+  .linhaJog { display:flex; gap:8px; margin-bottom:10px; align-items:flex-start; }
+  .linhaJog .campos { flex:1; min-width:0; display:flex; flex-direction:column; gap:6px; }
+  .linhaJog .bt { padding:9px 10px; }
+  .tag { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.05em; color:var(--feltro); background:var(--feltro2); border-radius:999px; padding:2px 8px; margin-left:6px; vertical-align:middle; }
+  .nota { font-size:12.5px; color:var(--suave); margin:2px 0 2px; }
+  .linhaJog input { width:100%; font:inherit; color:inherit; padding:9px 11px; border:1px solid var(--linha); border-radius:9px; background:#fff; }
+  .rodape { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
+  .bt:disabled { opacity:.4; }
+  #placar { display:flex; gap:8px; flex-wrap:wrap; }
+  #placar span { background:rgba(255,255,255,.16); border-radius:999px; padding:3px 11px; font-size:14px; }
+  #placar b { font-variant-numeric:tabular-nums; margin-left:4px; }
+  main { max-width:760px; margin:0 auto; padding:12px; }
+  h2 { font-size:15px; margin:0; text-transform:uppercase; letter-spacing:.06em; color:var(--suave); }
+  .topo { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:6px 0 4px; }
+  .dica { color:var(--suave); font-size:13px; margin:0 0 10px; }
+  button, select { font:inherit; color:inherit; }
+  .bt { border:1px solid var(--linha); background:var(--papel); border-radius:9px; padding:7px 11px; font-size:14px; cursor:pointer; }
+  .bt:active { background:#eee; }
+  .bt.forte { background:var(--feltro); border-color:var(--feltro); color:#fff; font-weight:600; padding:11px 16px; font-size:16px; }
+  .bt.on { background:var(--feltro2); border-color:var(--feltro); color:var(--feltro); font-weight:600; }
+  .jogador { background:var(--papel); border:1px solid var(--linha); border-radius:14px; padding:11px; margin-bottom:12px; }
+  .jogador.pend { border-color:var(--aviso); background:var(--aviso2); }
+  .jtopo { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
+  .jtopo .nome { font-size:19px; font-weight:650; }
+  .jtopo .total { font-size:19px; font-weight:650; font-variant-numeric:tabular-nums; }
+  .jbar { display:flex; gap:6px; flex-wrap:wrap; margin:8px 0 4px; }
+  .grupo { display:flex; gap:9px; border:1px solid var(--linha); border-radius:11px; padding:8px; margin-top:8px; background:#fcfbf8; cursor:pointer; }
+  .grupo.sel { border-color:var(--feltro); box-shadow:0 0 0 2px var(--feltro2); background:#fff; }
+  .grupo.aviso { border-color:var(--aviso); }
+  .mini { width:76px; height:76px; object-fit:cover; border-radius:8px; flex:none; background:#ddd; }
+  .corpo { flex:1; min-width:0; }
+  .chips { display:flex; flex-wrap:wrap; gap:4px; min-height:30px; }
+  .chip { border:1px solid var(--linha); background:#fff; border-radius:7px; padding:3px 6px; font-size:16px; font-weight:600; min-width:34px; text-align:center; cursor:pointer; }
+  .chip.v { color:var(--verm); }
+  .vazio { color:var(--suave); font-size:13px; padding:5px 0; }
+  .res { display:flex; justify-content:space-between; gap:8px; margin-top:6px; font-size:13px; color:var(--suave); }
+  .res b { color:var(--tinta); font-size:15px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .grupo.aviso .res span { color:var(--aviso); }
+  .acoes { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .acoes .bt, .acoes select { padding:5px 9px; font-size:13px; border-radius:8px; border:1px solid var(--linha); background:#fff; }
+  .extra { font-size:13px; color:var(--suave); margin-top:8px; }
+  .extra div { display:flex; justify-content:space-between; }
+  #resumo { background:var(--papel); border:1px solid var(--linha); border-radius:14px; padding:12px; margin-bottom:22px; }
+  #resumo .linha { display:flex; justify-content:space-between; padding:3px 0; font-variant-numeric:tabular-nums; }
+  #resumo .bt.forte { width:100%; margin-top:10px; }
+  table { width:100%; border-collapse:collapse; background:var(--papel); border-radius:12px; overflow:hidden; font-variant-numeric:tabular-nums; }
+  th, td { padding:8px 10px; text-align:right; border-bottom:1px solid var(--linha); }
+  th:first-child, td:first-child { text-align:left; color:var(--suave); }
+  tr.soma td { font-weight:700; border-bottom:0; }
+  tr.rod { cursor:pointer; }
+  td.det { text-align:left; font-size:13px; color:var(--suave); background:#faf8f3; }
+  td.det b { color:var(--tinta); }
+  .fim { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  #teclado { position:fixed; left:0; right:0; bottom:0; background:#2a2926; padding:8px 8px calc(8px + env(safe-area-inset-bottom)); z-index:6; }
+  #teclado .fila { display:grid; grid-template-columns:repeat(7,1fr); gap:5px; max-width:760px; margin:0 auto 5px; }
+  #teclado button { border:0; border-radius:8px; background:#4a4843; color:#fff; font-size:19px; font-weight:600; height:44px; cursor:pointer; }
+  #teclado button:active { background:#6a675f; }
+  #teclado .np { background:#fff; color:var(--tinta); }
+  #teclado .np.v { color:var(--verm); }
+  #teclado .np.on { outline:3px solid #ffd54a; }
+  #teclado .alvo { grid-column:span 2; background:none; color:#cfcabd; font-size:12px; font-weight:400; text-align:left; line-height:1.2; }
+  #zoom { position:fixed; inset:0; background:rgba(0,0,0,.88); display:none; align-items:center; justify-content:center; z-index:9; }
+  #zoom img { max-width:96vw; max-height:92vh; border-radius:8px; }
+  #ocupado { position:fixed; inset:0; background:rgba(20,40,30,.82); color:#fff; display:none; align-items:center; justify-content:center; z-index:11; font-size:18px; font-weight:600; }
+  #aviso { position:fixed; left:50%; bottom:208px; transform:translateX(-50%); background:#1d1d1b; color:#fff; padding:9px 14px; border-radius:10px;
+           font-size:14px; z-index:13; display:none; max-width:90vw; text-align:center; }
+</style>
+</head>
+<body>
+<header>
+  <div class="cab"><h1>Placar</h1><span class="seg" id="modo"><button data-modo="buraco">Buraco</button><button data-modo="tranca">Tranca</button></span><button class="bt" id="btJogadores">Jogadores</button></div>
+  <div id="placar"></div>
+</header>
+<main>
+  <div class="topo">
+    <h2 id="titulo">Rodada</h2>
+    <span>
+      <button class="bt" id="btMesa">📷 Mesa toda</button>
+      <button class="bt" id="btFotoAtual" hidden>Ver foto</button>
+    </span>
+  </div>
+  <p class="dica" id="regrasTranca" hidden>Tranca: toda carta vale 10. Vale sequência do mesmo naipe (do 4 ao Ás) e trinca; o 2 é curinga. Canastra limpa 200, suja 100. Cada 3 vermelho vale +100 com canastra e −100 sem. Todo 3 que fica na mão desconta 100. Batida +100, sem morto −100.</p>
+  <p class="dica">Foto de perto e de cima, um jogador por vez, é a que lê melhor. Confira cada grupo com a foto: toque no grupo, depois na carta errada para tirar, e use as teclas para pôr a certa.</p>
+  <div id="jogadores"></div>
+  <div id="resumo"></div>
+  <div class="topo"><h2>Partida</h2></div>
+  <div id="historico"></div>
+  <div class="fim">
+    <button class="bt" id="btDesfazer">Desfazer última rodada</button>
+    <button class="bt" id="btNova">Nova partida</button>
+  </div>
+</main>
+
+<div id="teclado">
+  <div class="fila">
+    <button class="np v" data-n="♥">♥</button><button class="np v" data-n="♦">♦</button>
+    <button class="np" data-n="♠">♠</button><button class="np" data-n="♣">♣</button>
+    <button class="alvo" id="alvo" disabled></button><button data-apaga="1">⌫</button>
+  </div>
+  <div class="fila"><button data-v="A">A</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button><button data-v="6">6</button><button data-v="7">7</button></div>
+  <div class="fila"><button data-v="8">8</button><button data-v="9">9</button><button data-v="10">10</button><button data-v="J">J</button><button data-v="Q">Q</button><button data-v="K">K</button><button data-novo="1">+</button></div>
+</div>
+<div id="zoom"><img alt=""></div>
+<div id="painel">
+  <div class="caixa">
+    <h3>Jogadores</h3>
+    <p class="dica">Mude os nomes, tire ou acrescente; o placar acompanha. Toque em <b>Dupla</b> para jogar em parceria: os dois viram uma coluna só, e batida e morto contam uma vez.</p>
+    <div id="linhasJog"></div>
+    <button class="bt" id="btMaisJog">+ Adicionar jogador</button>
+    <div class="rodape">
+      <button class="bt" id="btCancelaJog">Cancelar</button>
+      <button class="bt forte" id="btSalvaJog">Salvar</button>
+    </div>
+  </div>
+</div>
+<div id="aviso"></div>
+<div id="ocupado">Lendo as cartas…</div>
+<input type="file" id="cam" accept="image/*" capture="environment" hidden>
+<input type="file" id="arq" accept="image/*" hidden>
+
+<script src="regras.js"></script>
+<script src="moldes.js"></script>
+<script src="leitura.js"></script>
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const fmt = n => (n < 0 ? "−" : "") + Math.abs(n).toLocaleString("pt-BR");
+const sinal = n => (n > 0 ? "+" : "") + fmt(n);
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const CHAVE = "buraco-rodada";
+
+let E = { jogadores: [], duplas: {}, modo: "buraco", rodadas: [], acumulado: {} };   // estado gravado no servidor
+let R = { grupos: {}, jogadores: {} };                   // cálculo da rodada em aberto
+let S = { grupos: [], bateu: "", morto: {}, sel: null, naipe: "♠", prox: 1 };
+let fotoAtual = "", destinoFoto = "", abertos = new Set();
+
+try {
+  const salvo = JSON.parse(localStorage.getItem(CHAVE) || "null");
+  if (salvo && Array.isArray(salvo.grupos)) S = Object.assign(S, salvo);
+} catch (e) {}
+
+function guardar() {
+  try {
+    const leve = Object.assign({}, S, { grupos: S.grupos.map(g => Object.assign({}, g, { img: null })) });
+    localStorage.setItem(CHAVE, JSON.stringify(leve));
+  } catch (e) {}
+}
+
+function avisar(t) {
+  const a = $("#aviso"); a.textContent = t; a.style.display = "block";
+  clearTimeout(avisar.t); avisar.t = setTimeout(() => (a.style.display = "none"), 3200);
+}
+
+// ------------------------------------------------------------ placar guardado no aparelho
+const ARMAZEM = "buraco-placar", ANTERIORES = "buraco-anteriores";
+function lerPlacar() {
+  try {
+    const p = JSON.parse(localStorage.getItem(ARMAZEM) || "null");
+    if (p && Array.isArray(p.jogadores) && Array.isArray(p.rodadas)) { p.duplas = p.duplas || {}; return p; }
+  } catch (e) {}
+  return { jogadores: ["Meg", "Leo", "Julia"], duplas: {}, rodadas: [] };
+}
+function gravarPlacar(p) { try { localStorage.setItem(ARMAZEM, JSON.stringify(p)); return true; } catch (e) { return false; } }
+function estadoDe(p) {
+  const acumulado = {}; p.jogadores.forEach(n => (acumulado[n] = 0));
+  const rodadas = p.rodadas.map(r => {
+    const totais = {};
+    p.jogadores.forEach(n => { totais[n] = (r.resultado[n] || {}).total || 0; acumulado[n] += totais[n]; });
+    return { quando: r.quando, modo: r.modo || "buraco", totais, resultado: r.resultado };
+  });
+  return { jogadores: p.jogadores, duplas: p.duplas || {}, modo: p.modo || "buraco", rodadas, acumulado };
+}
+const dois = n => String(n).padStart(2, "0");
+const agora = () => { const d = new Date(); return `${dois(d.getDate())}/${dois(d.getMonth() + 1)} ${dois(d.getHours())}:${dois(d.getMinutes())}`; };
+
+async function api(rota, corpo) {
+  let p = lerPlacar();
+  if (rota === "/api/calcular") return Regras.calcular(corpo, p.jogadores);
+  if (rota === "/api/salvar") {
+    const r = Regras.calcular(corpo, p.jogadores);
+    if (r.erros || r.pendentes) throw new Error("há grupo com erro ou sem jogador");
+    p.rodadas.push({ quando: agora(), modo: corpo.modo || "buraco", resultado: r.jogadores });
+    if (!gravarPlacar(p)) throw new Error("não consegui gravar no aparelho");
+  } else if (rota === "/api/modo") {
+    p.modo = corpo.modo === "tranca" ? "tranca" : "buraco"; gravarPlacar(p);
+  } else if (rota === "/api/desfazer") {
+    p.rodadas.pop(); gravarPlacar(p);
+  } else if (rota === "/api/nova_partida") {
+    const nomes = (corpo.jogadores || []).map(n => n.trim()).filter(Boolean);
+    if (new Set(nomes).size !== nomes.length) throw new Error("nomes repetidos");
+    if (p.rodadas.length) {            // guarda a partida anterior (as 20 últimas)
+      try {
+        const velhas = JSON.parse(localStorage.getItem(ANTERIORES) || "[]");
+        velhas.push({ fim: agora(), placar: p });
+        localStorage.setItem(ANTERIORES, JSON.stringify(velhas.slice(-20)));
+      } catch (e) {}
+    }
+    p = { jogadores: nomes.length ? nomes : p.jogadores, duplas: nomes.length ? {} : p.duplas || {}, modo: p.modo || "buraco", rodadas: [] };
+    gravarPlacar(p);
+  }
+  return estadoDe(p);
+}
+
+// ------------------------------------------------------------ leitura da foto, no aparelho
+async function abrirImagem(arquivo) {
+  try { return await createImageBitmap(arquivo, { imageOrientation: "from-image" }); } catch (e) {}
+  return await new Promise((ok, erro) => {
+    const im = new Image();
+    im.onload = () => ok(im); im.onerror = () => erro(new Error("não consegui abrir a imagem"));
+    im.src = URL.createObjectURL(arquivo);
+  });
+}
+async function lerFoto(arquivo) {
+  const bmp = await abrirImagem(arquivo), w0 = bmp.width, h0 = bmp.height;
+  const tela = document.createElement("canvas"), ctx = tela.getContext("2d", { willReadFrequently: true });
+  let melhor = [], melhorN = -1;
+  for (const lado of Leitura.ESCALAS) {
+    const f = lado / Math.max(w0, h0);
+    tela.width = Math.round(w0 * f); tela.height = Math.round(h0 * f);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(bmp, 0, 0, tela.width, tela.height);
+    const grupos = Leitura.lerEscala(ctx.getImageData(0, 0, tela.width, tela.height));
+    const n = grupos.reduce((s, g) => s + g.cartas.length, 0);
+    if (n > melhorN) { melhor = grupos; melhorN = n; }
+    await new Promise(r => setTimeout(r, 15));     // deixa a tela respirar entre as escalas
+  }
+  const corte = ([x0, y0, x1, y1], lado) => {
+    const sx = Math.floor(x0 * w0), sy = Math.floor(y0 * h0), sw = Math.max(1, Math.ceil((x1 - x0) * w0)), sh = Math.max(1, Math.ceil((y1 - y0) * h0));
+    const f = Math.min(1, lado / Math.max(sw, sh));
+    tela.width = Math.max(1, Math.round(sw * f)); tela.height = Math.max(1, Math.round(sh * f));
+    ctx.drawImage(bmp, sx, sy, sw, sh, 0, 0, tela.width, tela.height);
+    return tela.toDataURL("image/jpeg", 0.78);
+  };
+  const saida = { grupos: melhor.map(g => ({ cartas: g.cartas, tipo: Regras.avaliarJogo(g.cartas).tipo === "invalido" ? "mao" : "jogo", img: corte(g.caixa, 440) })),
+                  foto: corte([0, 0, 1, 1], 1100) };
+  if (bmp.close) bmp.close();
+  return saida;
+}
+
+const pedido = () => ({ grupos: S.grupos.map(g => ({ id: g.id, jogador: g.jogador, tipo: g.tipo, cartas: g.cartas })), bateu: S.bateu, morto: mortos(), modo: E.modo });
+const mortos = () => Object.fromEntries(E.jogadores.map(n => [n, S.morto[n] !== false]));
+const grupoSel = () => S.grupos.find(g => g.id === S.sel);
+
+let espera = null;
+function mudou() {
+  guardar(); desenhar();
+  clearTimeout(espera);
+  espera = setTimeout(async () => { try { R = await api("/api/calcular", pedido()); desenhar(); } catch (e) { avisar(e.message); } }, 120);
+}
+
+// ------------------------------------------------------------ desenho
+function desenhar() {
+  const ordem = [...E.jogadores].sort((a, b) => (E.acumulado[b] || 0) - (E.acumulado[a] || 0));
+  $("#placar").innerHTML = ordem.map(n => `<span>${esc(n)}<b>${fmt(E.acumulado[n] || 0)}</b></span>`).join("");
+  $("#titulo").textContent = "Rodada " + (E.rodadas.length + 1) + (E.modo === "tranca" ? " · tranca" : "");
+  document.querySelectorAll("#modo button").forEach(b => b.classList.toggle("on", b.dataset.modo === E.modo));
+  $("#regrasTranca").hidden = E.modo !== "tranca";
+  $("#btFotoAtual").hidden = !fotoAtual;
+
+  const blocos = E.jogadores.map(n => blocoJogador(n));
+  const soltos = S.grupos.filter(g => !E.jogadores.includes(g.jogador));
+  if (soltos.length) blocos.unshift(`<div class="jogador pend"><div class="jtopo"><span class="nome">A distribuir</span></div>
+    <div class="extra">Escolha o jogador de cada grupo, ou apague o que não conta.</div>${soltos.map(htmlGrupo).join("")}</div>`);
+  $("#jogadores").innerHTML = blocos.join("");
+
+  const tot = n => (R.jogadores[n] ? R.jogadores[n].total : 0);
+  $("#resumo").innerHTML = [...E.jogadores].sort((a, b) => tot(b) - tot(a)).map(n =>
+    `<div class="linha"><span>${esc(n)}</span><span><b>${sinal(tot(n))}</b> &nbsp;→&nbsp; ${fmt((E.acumulado[n] || 0) + tot(n))}</span></div>`).join("")
+    + `<button class="bt forte" id="btFechar">Fechar rodada</button>`;
+
+  desenharHistorico();
+  const g = grupoSel();
+  $("#alvo").textContent = g ? `${g.jogador || "A distribuir"} · ${g.tipo === "mao" ? "mão" : "jogo"}` : "toque num grupo";
+  document.querySelectorAll("#teclado .np").forEach(b => b.classList.toggle("on", b.dataset.n === S.naipe));
+}
+
+function blocoJogador(n) {
+  const r = R.jogadores[n], par = (E.duplas || {})[n];      // par = [nome, parceiro] quando é dupla
+  const grupos = S.grupos.filter(g => g.jogador === n);
+  const extras = (r ? r.linhas : []).filter(l => l.tipo === "batida" || l.tipo === "morto")
+    .map(l => `<div><span>${esc(l.rotulo)}</span><b>${sinal(l.pontos)}</b></div>`).join("");
+  return `<div class="jogador" data-j="${esc(n)}">
+    <div class="jtopo"><span><span class="nome">${esc(n)}</span>${par ? `<span class="tag">dupla</span>` : ""}</span><span class="total">${r ? sinal(r.total) : "0"}</span></div>
+    <div class="jbar">
+      <button class="bt" data-a="foto">📷 Foto</button>
+      <button class="bt" data-a="arquivo">Arquivo</button>
+      <button class="bt" data-a="novo">+ Grupo</button>
+      ${par ? par.map(m => `<button class="bt" data-a="mao-de" data-m="${esc(m)}">+ Mão de ${esc(m)}</button>`).join("") : ""}
+      ${E.modo === "tranca" ? `<button class="bt" data-a="tres">+ 3 vermelho</button>` : ""}
+      <button class="bt ${S.bateu === n ? "on" : ""}" data-a="bateu">${par ? "Dupla bateu" : "Bateu"}</button>
+      <button class="bt ${S.morto[n] !== false ? "on" : ""}" data-a="morto">${par ? "Dupla pegou o morto" : "Pegou o morto"}</button>
+    </div>
+    ${par ? `<div class="nota">Batida e morto contam uma vez para a dupla. As cartas que sobraram na mão dos dois entram como mão.</div>` : ""}
+    ${grupos.map(htmlGrupo).join("") || `<div class="vazio">Sem cartas ainda.</div>`}
+    ${extras ? `<div class="extra">${extras}</div>` : ""}
+  </div>`;
+}
+
+function htmlGrupo(g) {
+  const r = R.grupos[g.id] || {};
+  const sel = g.id === S.sel;
+  const texto = r.erro || (g.tipo === "mao" && g.de ? "mão de " + g.de : r.texto) || "";
+  const chips = g.cartas.map((c, i) => `<button class="chip ${/[♥♦]/.test(c) ? "v" : ""}" data-c="${i}">${esc(c)}</button>`).join("");
+  const opcoes = ["", ...E.jogadores].map(n => `<option value="${esc(n)}" ${n === g.jogador ? "selected" : ""}>${n ? esc(n) : "A distribuir"}</option>`).join("");
+  return `<div class="grupo ${sel ? "sel" : ""} ${r.aviso || r.erro ? "aviso" : ""}" data-g="${g.id}">
+    ${g.img ? `<img class="mini" src="${g.img}" alt="recorte da foto">` : ""}
+    <div class="corpo">
+      <div class="chips">${chips || `<span class="vazio">vazio: escolha o naipe e toque nos valores</span>`}</div>
+      <div class="res"><span>${esc(texto)}</span><b>${r.pontos === undefined ? "" : sinal(r.pontos)}</b></div>
+      ${sel ? `<div class="acoes">
+        <button class="bt ${g.tipo === "jogo" ? "on" : ""}" data-a="jogo">Jogo</button>
+        <button class="bt ${g.tipo === "mao" ? "on" : ""}" data-a="mao">Mão</button>
+        <button class="bt" data-a="juntar">Juntar ao de cima</button>
+        <button class="bt" data-a="separar">Separar naipes</button>
+        <select data-a="mover">${opcoes}</select>
+        <button class="bt" data-a="texto">Digitar</button>
+        <button class="bt" data-a="apagar">Apagar</button>
+      </div>` : ""}
+    </div>
+  </div>`;
+}
+
+function desenharHistorico() {
+  if (!E.rodadas.length) { $("#historico").innerHTML = `<p class="dica">Nenhuma rodada fechada ainda.</p>`; return; }
+  let h = `<table><tr><th>#</th>${E.jogadores.map(n => `<th>${esc(n)}</th>`).join("")}</tr>`;
+  E.rodadas.forEach((r, i) => {
+    h += `<tr class="rod" data-r="${i}"><td>${i + 1}</td>${E.jogadores.map(n => `<td>${fmt(r.totais[n] || 0)}</td>`).join("")}</tr>`;
+    if (abertos.has(i)) {
+      h += `<tr><td class="det" colspan="${E.jogadores.length + 1}">${r.modo === "tranca" ? "Contada como tranca.<br>" : ""}${E.jogadores.map(n => {
+        const res = r.resultado[n]; if (!res) return "";
+        return `<b>${esc(n)}</b>: ` + (res.linhas.map(l => `${esc(l.rotulo)} ${sinal(l.pontos)}`).join(" · ") || "nada");
+      }).join("<br>")}</td></tr>`;
+    }
+  });
+  h += `<tr class="soma"><td>Total</td>${E.jogadores.map(n => `<td>${fmt(E.acumulado[n] || 0)}</td>`).join("")}</tr></table>`;
+  $("#historico").innerHTML = h;
+}
+
+// ------------------------------------------------------------ ações
+function novoGrupo(jogador, dados = {}) {
+  const g = { id: S.prox++, jogador, tipo: dados.tipo || "jogo", cartas: dados.cartas || [], img: dados.img || null };
+  S.grupos.push(g); return g;
+}
+
+function separarNaipes(g) {
+  const naturais = {}, dois = [];
+  g.cartas.forEach(c => (c.startsWith("2") ? dois : (naturais[c.slice(-1)] = naturais[c.slice(-1)] || [])).push(c));
+  const naipes = Object.keys(naturais).sort((a, b) => naturais[b].length - naturais[a].length);
+  if (naipes.length < 2) { avisar("Esse grupo só tem um naipe."); return; }
+  dois.forEach(c => (naturais[c.slice(-1)] || naturais[naipes[0]]).push(c));
+  const pos = S.grupos.indexOf(g);
+  const novos = naipes.map((n, i) => ({ id: i ? S.prox++ : g.id, jogador: g.jogador, tipo: g.tipo, cartas: naturais[n], img: g.img }));
+  S.grupos.splice(pos, 1, ...novos);
+}
+
+function juntar(g) {
+  const meus = S.grupos.filter(x => x.jogador === g.jogador);
+  const i = meus.indexOf(g);
+  if (i < 1) { avisar("Não há grupo acima para juntar."); return; }
+  meus[i - 1].cartas = meus[i - 1].cartas.concat(g.cartas);
+  S.grupos.splice(S.grupos.indexOf(g), 1); S.sel = meus[i - 1].id;
+}
+
+async function digitar(g) {
+  const t = prompt("Cartas do grupo. Naipe: c=copas, o=ouros, e=espadas, p=paus. Vale faixa: 7-Ke", g.cartas.join(" "));
+  if (t === null) return;
+  const normal = t.toUpperCase().replace(/\ufe0f/g, "");
+  const cartas = [];
+  const re = /(10|[2-9AJQK])\s*([♥♦♠♣COEP])?\s*-\s*(10|[2-9AJQK])\s*([♥♦♠♣COEP])|(10|[2-9AJQK])\s*([♥♦♠♣COEP])/g;
+  const N = { C: "♥", O: "♦", E: "♠", P: "♣" }, V = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"];
+  let m, sobra = normal;
+  while ((m = re.exec(normal))) {
+    sobra = sobra.replace(m[0], "");
+    if (m[1]) {
+      const a = V.indexOf(m[1]), b = m[3] === "A" ? 13 : V.indexOf(m[3]), n = N[m[4]] || m[4];
+      for (let k = a; k <= b; k++) cartas.push(V[k] + n);
+    } else cartas.push(m[5] + (N[m[6]] || m[6]));
+  }
+  if (sobra.replace(/[\s,;]/g, "")) { avisar("Não entendi: " + sobra.trim()); return; }
+  g.cartas = cartas;
+}
+
+async function enviarFoto(arquivo, jogador) {
+  if (!arquivo) return;
+  $("#ocupado").style.display = "flex";
+  await new Promise(r => requestAnimationFrame(() => setTimeout(r, 40)));   // mostra o aviso antes do trabalho pesado
+  try {
+    const j = await lerFoto(arquivo);
+    fotoAtual = j.foto;
+    if (!j.grupos.length) { avisar("Não li nenhuma carta. Tente mais de perto e de cima."); desenhar(); return; }
+    j.grupos.forEach(g => novoGrupo(jogador, g));
+    avisar(`${j.grupos.reduce((s, g) => s + g.cartas.length, 0)} cartas lidas em ${j.grupos.length} grupos. Confira.`);
+    mudou();
+  } catch (e) { avisar("Falhou: " + e.message); }
+  finally { $("#ocupado").style.display = "none"; }
+}
+
+$("#jogadores").addEventListener("click", ev => {
+  const alvo = ev.target, gEl = alvo.closest(".grupo"), jEl = alvo.closest(".jogador");
+  const a = alvo.dataset.a;
+  if (gEl) {
+    const g = S.grupos.find(x => x.id === +gEl.dataset.g);
+    if (!g) return;
+    if (alvo.classList.contains("mini")) { $("#zoom img").src = g.img; $("#zoom").style.display = "flex"; S.sel = g.id; desenhar(); return; }
+    if (alvo.dataset.c !== undefined) { if (S.sel === g.id) g.cartas.splice(+alvo.dataset.c, 1); S.sel = g.id; mudou(); return; }
+    if (a === "jogo" || a === "mao") g.tipo = a;
+    else if (a === "juntar") juntar(g);
+    else if (a === "separar") separarNaipes(g);
+    else if (a === "apagar") { S.grupos.splice(S.grupos.indexOf(g), 1); S.sel = null; }
+    else if (a === "texto") { digitar(g).then(mudou); return; }
+    else if (a === "mover") return;
+    else S.sel = g.id;
+    mudou(); return;
+  }
+  if (!jEl || !a) return;
+  const n = jEl.dataset.j;
+  if (a === "foto" || a === "arquivo") { destinoFoto = n; $(a === "foto" ? "#cam" : "#arq").click(); return; }
+  if (a === "novo") S.sel = novoGrupo(n).id;
+  if (a === "mao-de") { const g = novoGrupo(n, { tipo: "mao" }); g.de = alvo.dataset.m; S.sel = g.id; }
+  if (a === "tres") {                    // 3 vermelho fica num grupo só dele; o naipe não muda a conta
+    const eh3 = c => c === "3♥" || c === "3♦";
+    let g = S.grupos.find(x => x.jogador === n && x.tipo === "jogo" && x.cartas.length && x.cartas.every(eh3));
+    if (g && g.cartas.length >= 4) { avisar("O baralho só tem quatro 3 vermelhos."); return; }
+    if (!g) g = novoGrupo(n);
+    g.cartas.push(g.cartas.length % 2 ? "3♦" : "3♥"); S.sel = g.id;
+  }
+  if (a === "bateu") S.bateu = S.bateu === n ? "" : n;
+  if (a === "morto") S.morto[n] = S.morto[n] === false;
+  mudou();
+});
+$("#jogadores").addEventListener("change", ev => {
+  if (ev.target.dataset.a !== "mover") return;
+  const g = S.grupos.find(x => x.id === +ev.target.closest(".grupo").dataset.g);
+  if (g) { g.jogador = ev.target.value; delete g.de; mudou(); }
+});
+["#cam", "#arq"].forEach(s => $(s).addEventListener("change", ev => { enviarFoto(ev.target.files[0], destinoFoto); ev.target.value = ""; }));
+$("#btMesa").addEventListener("click", () => { destinoFoto = ""; $("#cam").click(); });
+$("#btFotoAtual").addEventListener("click", () => { $("#zoom img").src = fotoAtual; $("#zoom").style.display = "flex"; });
+$("#zoom").addEventListener("click", () => ($("#zoom").style.display = "none"));
+
+$("#teclado").addEventListener("click", ev => {
+  const b = ev.target.closest("button"); if (!b) return;
+  if (b.dataset.n) { S.naipe = b.dataset.n; guardar(); desenhar(); return; }
+  let g = grupoSel();
+  if (b.dataset.novo) {
+    const dono = g ? g.jogador : E.jogadores[0];
+    S.sel = novoGrupo(dono).id; mudou(); return;
+  }
+  if (!g) { avisar("Toque num grupo primeiro (ou em + Grupo)."); return; }
+  if (b.dataset.apaga) g.cartas.pop();
+  else if (b.dataset.v) g.cartas.push(b.dataset.v + S.naipe);
+  mudou();
+});
+
+$("#resumo").addEventListener("click", async ev => {
+  if (ev.target.id !== "btFechar") return;
+  if (S.grupos.some(g => !E.jogadores.includes(g.jogador))) { avisar("Ainda há grupo em “A distribuir”."); return; }
+  const semCartas = E.jogadores.filter(n => !S.grupos.some(g => g.jogador === n && g.cartas.length));
+  if (semCartas.length && !confirm(`${semCartas.join(" e ")} sem nenhuma carta. Fechar assim mesmo?`)) return;
+  try {
+    E = await api("/api/salvar", pedido());
+    S = { grupos: [], bateu: "", morto: {}, sel: null, naipe: S.naipe, prox: 1 }; fotoAtual = "";
+    R = await api("/api/calcular", pedido());
+    guardar(); desenhar(); window.scrollTo({ top: 0, behavior: "smooth" }); avisar("Rodada fechada.");
+  } catch (e) { avisar("Não fechou: " + e.message); }
+});
+
+$("#historico").addEventListener("click", ev => {
+  const tr = ev.target.closest("tr.rod"); if (!tr) return;
+  const i = +tr.dataset.r; abertos.has(i) ? abertos.delete(i) : abertos.add(i); desenharHistorico();
+});
+$("#btDesfazer").addEventListener("click", async () => {
+  if (!E.rodadas.length || !confirm("Apagar a última rodada fechada?")) return;
+  E = await api("/api/desfazer", {}); desenhar();
+});
+$("#btNova").addEventListener("click", async () => {
+  if (!confirm("Começar nova partida? A contagem zera e a partida atual fica guardada no aparelho.")) return;
+  try {
+    E = await api("/api/nova_partida", { jogadores: [] });
+    S = { grupos: [], bateu: "", morto: {}, sel: null, naipe: S.naipe, prox: 1 }; abertos = new Set();
+    R = await api("/api/calcular", pedido()); guardar(); desenhar();
+  } catch (e) { avisar(e.message); }
+});
+
+// ------------------------------------------------------------ jogadores: nomes, duplas e quantidade
+const MIN_JOG = 2, MAX_JOG = 8;
+let linhasJog = [];                    // [{orig: nome atual no placar (null se for novo), nome, par, dupla}]
+const limpa = t => String(t || "").trim().replace(/\s+/g, " ");
+const rotuloDe = l => (l.dupla ? `${limpa(l.nome)} e ${limpa(l.par)}` : limpa(l.nome));
+function desenharJogadores() {
+  $("#linhasJog").innerHTML = linhasJog.map((l, i) => `<div class="linhaJog">
+    <div class="campos">
+      <input data-i="${i}" data-c="nome" value="${esc(l.nome)}" maxlength="24" placeholder="Nome" autocomplete="off" autocapitalize="words">
+      ${l.dupla ? `<input data-i="${i}" data-c="par" value="${esc(l.par)}" maxlength="24" placeholder="Parceiro(a)" autocomplete="off" autocapitalize="words">` : ""}
+    </div>
+    <button class="bt ${l.dupla ? "on" : ""}" data-dupla="${i}">Dupla</button>
+    <button class="bt" data-tira="${i}" ${linhasJog.length <= MIN_JOG ? "disabled" : ""}>Tirar</button></div>`).join("");
+  $("#btMaisJog").disabled = linhasJog.length >= MAX_JOG;
+}
+/* aplica a lista nova ao placar gravado e à rodada em aberto; devolve o texto do erro, ou "" se deu certo */
+function salvarJogadores() {
+  const linhas = linhasJog.map(l => ({ orig: l.orig, dupla: !!l.dupla, nome: limpa(l.nome), par: l.dupla ? limpa(l.par) : "" }));
+  if (linhas.some(l => !l.nome || (l.dupla && !l.par))) return "Tem jogador sem nome.";
+  const nomes = linhas.map(rotuloDe);
+  if (new Set(nomes.map(n => n.toLowerCase())).size !== nomes.length) return "Tem nome repetido.";
+  if (nomes.length < MIN_JOG || nomes.length > MAX_JOG) return `São de ${MIN_JOG} a ${MAX_JOG} participantes.`;
+  const p = lerPlacar(), duplasAntes = p.duplas || {}, novoDe = new Map(), linhaDe = new Map();
+  linhas.forEach((l, i) => { if (l.orig !== null) { novoDe.set(l.orig, nomes[i]); linhaDe.set(l.orig, l); } });
+  const saem = p.jogadores.filter(n => !novoDe.has(n));
+  const comPontos = saem.filter(n => p.rodadas.some(r => r.resultado[n] && r.resultado[n].linhas.length) || S.grupos.some(g => g.jogador === n && g.cartas.length));
+  if (comPontos.length && !confirm(`Tirar ${comPontos.join(" e ")}? Os pontos de quem sai somem do placar desta partida.`)) return "Nada mudou.";
+  p.rodadas = p.rodadas.map(r => {
+    const res = {};
+    for (const [velho, novo] of novoDe) if (r.resultado[velho]) res[novo] = r.resultado[velho];
+    return { quando: r.quando, modo: r.modo, resultado: res };
+  });
+  p.jogadores = nomes;
+  p.duplas = {};
+  linhas.forEach((l, i) => { if (l.dupla) p.duplas[nomes[i]] = [l.nome, l.par]; });
+  if (!gravarPlacar(p)) return "Não consegui gravar no aparelho.";
+  // rodada em aberto: os grupos seguem o nome novo; os de quem saiu voltam para "A distribuir"
+  S.grupos.forEach(g => {
+    if (g.de) {                         // "mão de Fulano" segue quem ocupa o mesmo lugar na dupla
+      const antes = duplasAntes[g.jogador], l = linhaDe.get(g.jogador), k = antes ? antes.indexOf(g.de) : -1;
+      if (l && l.dupla && k >= 0) g.de = [l.nome, l.par][k]; else delete g.de;
+    }
+    g.jogador = novoDe.get(g.jogador) || "";
+  });
+  S.bateu = novoDe.get(S.bateu) || "";
+  const morto = {};
+  for (const [velho, novo] of novoDe) if (S.morto[velho] === false) morto[novo] = false;
+  S.morto = morto;
+  E = estadoDe(p);
+  return "";
+}
+$("#modo").addEventListener("click", async ev => {
+  const m = ev.target.dataset.modo;
+  if (!m || m === E.modo) return;
+  E = await api("/api/modo", { modo: m });
+  mudou(); avisar(m === "tranca" ? "Contando como tranca." : "Contando como buraco.");
+});
+$("#btJogadores").addEventListener("click", () => {
+  linhasJog = E.jogadores.map(n => {
+    const d = (E.duplas || {})[n];
+    return d ? { orig: n, nome: d[0], par: d[1], dupla: true } : { orig: n, nome: n, par: "", dupla: false };
+  });
+  desenharJogadores(); $("#painel").style.display = "flex";
+});
+$("#linhasJog").addEventListener("input", ev => {
+  const d = ev.target.dataset;
+  if (d.i !== undefined) linhasJog[+d.i][d.c] = ev.target.value;
+});
+$("#linhasJog").addEventListener("click", ev => {
+  const d = ev.target.dataset;
+  if (d.dupla !== undefined) {
+    const i = +d.dupla, l = linhasJog[i];
+    l.dupla = !l.dupla;
+    if (l.dupla && !limpa(l.par)) {     // "Leo e Julia" escrito numa linha só vira os dois campos
+      const m = limpa(l.nome).match(/^(.+?) e (.+)$/i);
+      if (m) { l.nome = m[1]; l.par = m[2]; }
+    }
+    desenharJogadores();
+    const campo = $(`#linhasJog input[data-i="${i}"][data-c="par"]`);
+    if (campo && !campo.value) campo.focus();
+    return;
+  }
+  if (d.tira === undefined) return;
+  linhasJog.splice(+d.tira, 1); desenharJogadores();
+});
+$("#btMaisJog").addEventListener("click", () => {
+  linhasJog.push({ orig: null, nome: "", par: "", dupla: false }); desenharJogadores();
+  const campos = document.querySelectorAll('#linhasJog input[data-c="nome"]'); campos[campos.length - 1].focus();
+});
+$("#btCancelaJog").addEventListener("click", () => ($("#painel").style.display = "none"));
+$("#btSalvaJog").addEventListener("click", () => {
+  const erro = salvarJogadores();
+  if (erro) { avisar(erro); return; }
+  $("#painel").style.display = "none"; abertos = new Set(); mudou(); avisar("Jogadores atualizados.");
+});
+
+(async () => {
+  try { E = await api("/api/estado"); R = await api("/api/calcular", pedido()); } catch (e) { avisar("Não consegui abrir o placar."); }
+  desenhar();
+})();
+if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol) && !window.Capacitor) {
+  const jaTinha = !!navigator.serviceWorker.controller;
+  let recarregou = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (jaTinha && !recarregou) { recarregou = true; location.reload(); } });
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+</script>
+</body>
+</html>
