@@ -173,12 +173,13 @@
     valor_carta: 10,            // toda carta vale 10, na mesa e na mão (o 2 também)
     tres_vermelho: 100,         // cada 3 vermelho na mesa: +100 se o participante tem canastra, -100 se não tem
     tres_vermelho_na_mao: 100,  // desconto de cada 3 vermelho que ficou na mão
+    tres_preto_na_mao: 100,     // desconto de cada 3 preto que ficou na mão
     canastra_min: 7, bonus_limpa: 200, bonus_suja: 100,
     seq_max: 11,                // sequência vai do 4 ao Ás; o Ás só entra depois do Rei
     batida: 100, sem_morto: -100,
   };
   const tresVermelho = c => c === "3♥" || c === "3♦";
-  const somaMaoTranca = cartas => cartas.reduce((t, c) => t + (tresVermelho(c) ? TRANCA.tres_vermelho_na_mao : TRANCA.valor_carta), 0);
+  const somaMaoTranca = cartas => cartas.reduce((t, c) => t + (tresVermelho(c) ? TRANCA.tres_vermelho_na_mao : valor(c) === "3" ? TRANCA.tres_preto_na_mao : TRANCA.valor_carta), 0);
 
   /* jogo de tranca: sequência do mesmo naipe (4 ao Ás), trinca (mesmo valor) ou grupo de 3 vermelhos; o 2 é sempre curinga */
   function avaliarJogoTranca(cartas) {

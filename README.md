@@ -14,7 +14,8 @@ Conta da tranca usada aqui (constantes em `TRANCA`, em `www/regras.js`):
 - Toda carta vale 10, na mesa e na mão. O 2 é sempre curinga.
 - Jogo é sequência do mesmo naipe, do 4 ao Ás (o Ás só depois do Rei), ou trinca (cartas do mesmo valor). O 3 não entra em jogo.
 - Canastra (7 cartas ou mais): limpa 200, suja 100.
-- 3 vermelho na mesa: +100 cada se o participante tem canastra, −100 cada se não tem. Na mão, −100.
+- 3 vermelho na mesa: +100 cada se o participante tem canastra, −100 cada se não tem.
+- Todo 3 que fica na mão, vermelho ou preto, desconta 100.
 - Batida +100. Sem morto −100.
 
 ## Instalar no Android
