@@ -18,7 +18,18 @@
   body { margin:0; background:var(--fundo); color:var(--tinta); font:16px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
          padding-bottom:calc(210px + env(safe-area-inset-bottom, 0px)); -webkit-tap-highlight-color:transparent; }
   header { background:var(--feltro); color:#fff; padding:calc(12px + env(safe-area-inset-top, 0px)) 14px 12px; position:sticky; top:0; z-index:5; }
-  header h1 { margin:0 0 6px; font-size:17px; font-weight:600; letter-spacing:.02em; }
+  header h1 { margin:0; font-size:17px; font-weight:600; letter-spacing:.02em; }
+  .cab { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:7px; }
+  .cab .bt { background:rgba(255,255,255,.16); border-color:transparent; color:#fff; padding:5px 12px; }
+  #historico { overflow-x:auto; }
+  #painel { position:fixed; inset:0; background:rgba(0,0,0,.6); display:none; align-items:flex-start; justify-content:center; z-index:12;
+            padding:calc(56px + env(safe-area-inset-top, 0px)) 14px 14px; overflow:auto; }
+  #painel .caixa { background:var(--papel); border-radius:14px; padding:16px; width:100%; max-width:440px; }
+  #painel h3 { margin:0 0 4px; font-size:18px; }
+  .linhaJog { display:flex; gap:8px; margin-bottom:8px; }
+  .linhaJog input { flex:1; min-width:0; font:inherit; color:inherit; padding:9px 11px; border:1px solid var(--linha); border-radius:9px; background:#fff; }
+  .rodape { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
+  .bt:disabled { opacity:.4; }
   #placar { display:flex; gap:8px; flex-wrap:wrap; }
   #placar span { background:rgba(255,255,255,.16); border-radius:999px; padding:3px 11px; font-size:14px; }
   #placar b { font-variant-numeric:tabular-nums; margin-left:4px; }
@@ -76,12 +87,12 @@
   #zoom img { max-width:96vw; max-height:92vh; border-radius:8px; }
   #ocupado { position:fixed; inset:0; background:rgba(20,40,30,.82); color:#fff; display:none; align-items:center; justify-content:center; z-index:11; font-size:18px; font-weight:600; }
   #aviso { position:fixed; left:50%; bottom:208px; transform:translateX(-50%); background:#1d1d1b; color:#fff; padding:9px 14px; border-radius:10px;
-           font-size:14px; z-index:10; display:none; max-width:90vw; text-align:center; }
+           font-size:14px; z-index:13; display:none; max-width:90vw; text-align:center; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Buraco · placar</h1>
+  <div class="cab"><h1>Buraco · placar</h1><button class="bt" id="btJogadores">Jogadores</button></div>
   <div id="placar"></div>
 </header>
 <main>
@@ -113,6 +124,18 @@
   <div class="fila"><button data-v="8">8</button><button data-v="9">9</button><button data-v="10">10</button><button data-v="J">J</button><button data-v="Q">Q</button><button data-v="K">K</button><button data-novo="1">+</button></div>
 </div>
 <div id="zoom"><img alt=""></div>
+<div id="painel">
+  <div class="caixa">
+    <h3>Jogadores</h3>
+    <p class="dica">Mude os nomes, tire ou acrescente. O placar acompanha. Para dupla, escreva os dois nomes na mesma linha.</p>
+    <div id="linhasJog"></div>
+    <button class="bt" id="btMaisJog">+ Adicionar jogador</button>
+    <div class="rodape">
+      <button class="bt" id="btCancelaJog">Cancelar</button>
+      <button class="bt forte" id="btSalvaJog">Salvar</button>
+    </div>
+  </div>
+</div>
 <div id="aviso"></div>
 <div id="ocupado">Lendo as cartas…</div>
 <input type="file" id="cam" accept="image/*" capture="environment" hidden>
@@ -457,20 +480,80 @@ $("#btDesfazer").addEventListener("click", async () => {
   E = await api("/api/desfazer", {}); desenhar();
 });
 $("#btNova").addEventListener("click", async () => {
-  const nomes = prompt("Nova partida. Jogadores, separados por vírgula:", E.jogadores.join(", "));
-  if (nomes === null) return;
+  if (!confirm("Começar nova partida? A contagem zera e a partida atual fica guardada no aparelho.")) return;
   try {
-    E = await api("/api/nova_partida", { jogadores: nomes.split(",") });
+    E = await api("/api/nova_partida", { jogadores: [] });
     S = { grupos: [], bateu: "", morto: {}, sel: null, naipe: S.naipe, prox: 1 }; abertos = new Set();
     R = await api("/api/calcular", pedido()); guardar(); desenhar();
   } catch (e) { avisar(e.message); }
+});
+
+// ------------------------------------------------------------ jogadores: nomes e quantidade
+const MIN_JOG = 2, MAX_JOG = 8;
+let linhasJog = [];                    // [{orig: nome atual (null se for novo), nome}]
+function desenharJogadores() {
+  $("#linhasJog").innerHTML = linhasJog.map((l, i) => `<div class="linhaJog">
+    <input data-i="${i}" value="${esc(l.nome)}" maxlength="24" placeholder="Nome" autocomplete="off" autocapitalize="words">
+    <button class="bt" data-tira="${i}" ${linhasJog.length <= MIN_JOG ? "disabled" : ""}>Tirar</button></div>`).join("");
+  $("#btMaisJog").disabled = linhasJog.length >= MAX_JOG;
+}
+/* aplica a lista nova ao placar gravado e à rodada em aberto; devolve o texto do erro, ou "" se deu certo */
+function salvarJogadores() {
+  const nomes = linhasJog.map(l => l.nome.trim().replace(/\s+/g, " "));
+  if (nomes.some(n => !n)) return "Tem jogador sem nome.";
+  if (new Set(nomes.map(n => n.toLowerCase())).size !== nomes.length) return "Tem nome repetido.";
+  if (nomes.length < MIN_JOG || nomes.length > MAX_JOG) return `São de ${MIN_JOG} a ${MAX_JOG} jogadores.`;
+  const p = lerPlacar(), novoDe = new Map();
+  linhasJog.forEach((l, i) => { if (l.orig !== null) novoDe.set(l.orig, nomes[i]); });
+  const saem = p.jogadores.filter(n => !novoDe.has(n));
+  const comPontos = saem.filter(n => p.rodadas.some(r => r.resultado[n] && r.resultado[n].linhas.length) || S.grupos.some(g => g.jogador === n && g.cartas.length));
+  if (comPontos.length && !confirm(`Tirar ${comPontos.join(" e ")}? Os pontos de quem sai somem do placar desta partida.`)) return "Nada mudou.";
+  p.rodadas = p.rodadas.map(r => {
+    const res = {};
+    for (const [velho, novo] of novoDe) if (r.resultado[velho]) res[novo] = r.resultado[velho];
+    return { quando: r.quando, resultado: res };
+  });
+  p.jogadores = nomes;
+  if (!gravarPlacar(p)) return "Não consegui gravar no aparelho.";
+  // rodada em aberto: os grupos seguem o nome novo; os de quem saiu voltam para "A distribuir"
+  S.grupos.forEach(g => (g.jogador = novoDe.get(g.jogador) || ""));
+  S.bateu = novoDe.get(S.bateu) || "";
+  const morto = {};
+  for (const [velho, novo] of novoDe) if (S.morto[velho] === false) morto[novo] = false;
+  S.morto = morto;
+  E = estadoDe(p);
+  return "";
+}
+$("#btJogadores").addEventListener("click", () => {
+  linhasJog = E.jogadores.map(n => ({ orig: n, nome: n }));
+  desenharJogadores(); $("#painel").style.display = "flex";
+});
+$("#linhasJog").addEventListener("input", ev => { if (ev.target.dataset.i !== undefined) linhasJog[+ev.target.dataset.i].nome = ev.target.value; });
+$("#linhasJog").addEventListener("click", ev => {
+  if (ev.target.dataset.tira === undefined) return;
+  linhasJog.splice(+ev.target.dataset.tira, 1); desenharJogadores();
+});
+$("#btMaisJog").addEventListener("click", () => {
+  linhasJog.push({ orig: null, nome: "" }); desenharJogadores();
+  const campos = document.querySelectorAll("#linhasJog input"); campos[campos.length - 1].focus();
+});
+$("#btCancelaJog").addEventListener("click", () => ($("#painel").style.display = "none"));
+$("#btSalvaJog").addEventListener("click", () => {
+  const erro = salvarJogadores();
+  if (erro) { avisar(erro); return; }
+  $("#painel").style.display = "none"; abertos = new Set(); mudou(); avisar("Jogadores atualizados.");
 });
 
 (async () => {
   try { E = await api("/api/estado"); R = await api("/api/calcular", pedido()); } catch (e) { avisar("Não consegui abrir o placar."); }
   desenhar();
 })();
-if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol) && !window.Capacitor) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol) && !window.Capacitor) {
+  const jaTinha = !!navigator.serviceWorker.controller;
+  let recarregou = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (jaTinha && !recarregou) { recarregou = true; location.reload(); } });
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
 </script>
 </body>
 </html>

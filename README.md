@@ -2,6 +2,8 @@
 
 Roda inteiro no celular: tira a foto, lê as cartas, calcula pelas regras da casa e guarda o placar. Sem computador, sem internet.
 
+O botão **Jogadores**, no alto, muda os nomes e a quantidade de participantes (de 2 a 8) sem perder o placar.
+
 ## Instalar no Android
 
 No celular, abra **https://github.com/Leonardonoy/buraco/releases/latest/download/buraco.apk** e toque no arquivo baixado. Na primeira vez o Android pede para liberar a instalação por aquele navegador.
