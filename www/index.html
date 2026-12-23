@@ -26,8 +26,12 @@
             padding:calc(56px + env(safe-area-inset-top, 0px)) 14px 14px; overflow:auto; }
   #painel .caixa { background:var(--papel); border-radius:14px; padding:16px; width:100%; max-width:440px; }
   #painel h3 { margin:0 0 4px; font-size:18px; }
-  .linhaJog { display:flex; gap:8px; margin-bottom:8px; }
-  .linhaJog input { flex:1; min-width:0; font:inherit; color:inherit; padding:9px 11px; border:1px solid var(--linha); border-radius:9px; background:#fff; }
+  .linhaJog { display:flex; gap:8px; margin-bottom:10px; align-items:flex-start; }
+  .linhaJog .campos { flex:1; min-width:0; display:flex; flex-direction:column; gap:6px; }
+  .linhaJog .bt { padding:9px 10px; }
+  .tag { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.05em; color:var(--feltro); background:var(--feltro2); border-radius:999px; padding:2px 8px; margin-left:6px; vertical-align:middle; }
+  .nota { font-size:12.5px; color:var(--suave); margin:2px 0 2px; }
+  .linhaJog input { width:100%; font:inherit; color:inherit; padding:9px 11px; border:1px solid var(--linha); border-radius:9px; background:#fff; }
   .rodape { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
   .bt:disabled { opacity:.4; }
   #placar { display:flex; gap:8px; flex-wrap:wrap; }
@@ -127,7 +131,7 @@
 <div id="painel">
   <div class="caixa">
     <h3>Jogadores</h3>
-    <p class="dica">Mude os nomes, tire ou acrescente. O placar acompanha. Para dupla, escreva os dois nomes na mesma linha.</p>
+    <p class="dica">Mude os nomes, tire ou acrescente; o placar acompanha. Toque em <b>Dupla</b> para jogar em parceria: os dois viram uma coluna só, e batida e morto contam uma vez.</p>
     <div id="linhasJog"></div>
     <button class="bt" id="btMaisJog">+ Adicionar jogador</button>
     <div class="rodape">
@@ -151,7 +155,7 @@ const sinal = n => (n > 0 ? "+" : "") + fmt(n);
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const CHAVE = "buraco-rodada";
 
-let E = { jogadores: [], rodadas: [], acumulado: {} };   // estado gravado no servidor
+let E = { jogadores: [], duplas: {}, rodadas: [], acumulado: {} };   // estado gravado no servidor
 let R = { grupos: {}, jogadores: {} };                   // cálculo da rodada em aberto
 let S = { grupos: [], bateu: "", morto: {}, sel: null, naipe: "♠", prox: 1 };
 let fotoAtual = "", destinoFoto = "", abertos = new Set();
@@ -178,9 +182,9 @@ const ARMAZEM = "buraco-placar", ANTERIORES = "buraco-anteriores";
 function lerPlacar() {
   try {
     const p = JSON.parse(localStorage.getItem(ARMAZEM) || "null");
-    if (p && Array.isArray(p.jogadores) && Array.isArray(p.rodadas)) return p;
+    if (p && Array.isArray(p.jogadores) && Array.isArray(p.rodadas)) { p.duplas = p.duplas || {}; return p; }
   } catch (e) {}
-  return { jogadores: ["Meg", "Leo", "Julia"], rodadas: [] };
+  return { jogadores: ["Meg", "Leo", "Julia"], duplas: {}, rodadas: [] };
 }
 function gravarPlacar(p) { try { localStorage.setItem(ARMAZEM, JSON.stringify(p)); return true; } catch (e) { return false; } }
 function estadoDe(p) {
@@ -190,7 +194,7 @@ function estadoDe(p) {
     p.jogadores.forEach(n => { totais[n] = (r.resultado[n] || {}).total || 0; acumulado[n] += totais[n]; });
     return { quando: r.quando, totais, resultado: r.resultado };
   });
-  return { jogadores: p.jogadores, rodadas, acumulado };
+  return { jogadores: p.jogadores, duplas: p.duplas || {}, rodadas, acumulado };
 }
 const dois = n => String(n).padStart(2, "0");
 const agora = () => { const d = new Date(); return `${dois(d.getDate())}/${dois(d.getMonth() + 1)} ${dois(d.getHours())}:${dois(d.getMinutes())}`; };
@@ -215,7 +219,7 @@ async function api(rota, corpo) {
         localStorage.setItem(ANTERIORES, JSON.stringify(velhas.slice(-20)));
       } catch (e) {}
     }
-    p = { jogadores: nomes.length ? nomes : p.jogadores, rodadas: [] };
+    p = { jogadores: nomes.length ? nomes : p.jogadores, duplas: nomes.length ? {} : p.duplas || {}, rodadas: [] };
     gravarPlacar(p);
   }
   return estadoDe(p);
@@ -293,19 +297,21 @@ function desenhar() {
 }
 
 function blocoJogador(n) {
-  const r = R.jogadores[n];
+  const r = R.jogadores[n], par = (E.duplas || {})[n];      // par = [nome, parceiro] quando é dupla
   const grupos = S.grupos.filter(g => g.jogador === n);
   const extras = (r ? r.linhas : []).filter(l => l.tipo === "batida" || l.tipo === "morto")
     .map(l => `<div><span>${esc(l.rotulo)}</span><b>${sinal(l.pontos)}</b></div>`).join("");
   return `<div class="jogador" data-j="${esc(n)}">
-    <div class="jtopo"><span class="nome">${esc(n)}</span><span class="total">${r ? sinal(r.total) : "0"}</span></div>
+    <div class="jtopo"><span><span class="nome">${esc(n)}</span>${par ? `<span class="tag">dupla</span>` : ""}</span><span class="total">${r ? sinal(r.total) : "0"}</span></div>
     <div class="jbar">
       <button class="bt" data-a="foto">📷 Foto</button>
       <button class="bt" data-a="arquivo">Arquivo</button>
       <button class="bt" data-a="novo">+ Grupo</button>
-      <button class="bt ${S.bateu === n ? "on" : ""}" data-a="bateu">Bateu</button>
-      <button class="bt ${S.morto[n] !== false ? "on" : ""}" data-a="morto">Pegou o morto</button>
+      ${par ? par.map(m => `<button class="bt" data-a="mao-de" data-m="${esc(m)}">+ Mão de ${esc(m)}</button>`).join("") : ""}
+      <button class="bt ${S.bateu === n ? "on" : ""}" data-a="bateu">${par ? "Dupla bateu" : "Bateu"}</button>
+      <button class="bt ${S.morto[n] !== false ? "on" : ""}" data-a="morto">${par ? "Dupla pegou o morto" : "Pegou o morto"}</button>
     </div>
+    ${par ? `<div class="nota">Batida e morto contam uma vez para a dupla. As cartas que sobraram na mão dos dois entram como mão.</div>` : ""}
     ${grupos.map(htmlGrupo).join("") || `<div class="vazio">Sem cartas ainda.</div>`}
     ${extras ? `<div class="extra">${extras}</div>` : ""}
   </div>`;
@@ -314,13 +320,14 @@ function blocoJogador(n) {
 function htmlGrupo(g) {
   const r = R.grupos[g.id] || {};
   const sel = g.id === S.sel;
+  const texto = r.erro || (g.tipo === "mao" && g.de ? "mão de " + g.de : r.texto) || "";
   const chips = g.cartas.map((c, i) => `<button class="chip ${/[♥♦]/.test(c) ? "v" : ""}" data-c="${i}">${esc(c)}</button>`).join("");
   const opcoes = ["", ...E.jogadores].map(n => `<option value="${esc(n)}" ${n === g.jogador ? "selected" : ""}>${n ? esc(n) : "A distribuir"}</option>`).join("");
   return `<div class="grupo ${sel ? "sel" : ""} ${r.aviso || r.erro ? "aviso" : ""}" data-g="${g.id}">
     ${g.img ? `<img class="mini" src="${g.img}" alt="recorte da foto">` : ""}
     <div class="corpo">
       <div class="chips">${chips || `<span class="vazio">vazio: escolha o naipe e toque nos valores</span>`}</div>
-      <div class="res"><span>${esc(r.erro || r.texto || "")}</span><b>${r.pontos === undefined ? "" : sinal(r.pontos)}</b></div>
+      <div class="res"><span>${esc(texto)}</span><b>${r.pontos === undefined ? "" : sinal(r.pontos)}</b></div>
       ${sel ? `<div class="acoes">
         <button class="bt ${g.tipo === "jogo" ? "on" : ""}" data-a="jogo">Jogo</button>
         <button class="bt ${g.tipo === "mao" ? "on" : ""}" data-a="mao">Mão</button>
@@ -430,6 +437,7 @@ $("#jogadores").addEventListener("click", ev => {
   const n = jEl.dataset.j;
   if (a === "foto" || a === "arquivo") { destinoFoto = n; $(a === "foto" ? "#cam" : "#arq").click(); return; }
   if (a === "novo") S.sel = novoGrupo(n).id;
+  if (a === "mao-de") { const g = novoGrupo(n, { tipo: "mao" }); g.de = alvo.dataset.m; S.sel = g.id; }
   if (a === "bateu") S.bateu = S.bateu === n ? "" : n;
   if (a === "morto") S.morto[n] = S.morto[n] === false;
   mudou();
@@ -437,7 +445,7 @@ $("#jogadores").addEventListener("click", ev => {
 $("#jogadores").addEventListener("change", ev => {
   if (ev.target.dataset.a !== "mover") return;
   const g = S.grupos.find(x => x.id === +ev.target.closest(".grupo").dataset.g);
-  if (g) { g.jogador = ev.target.value; mudou(); }
+  if (g) { g.jogador = ev.target.value; delete g.de; mudou(); }
 });
 ["#cam", "#arq"].forEach(s => $(s).addEventListener("change", ev => { enviarFoto(ev.target.files[0], destinoFoto); ev.target.value = ""; }));
 $("#btMesa").addEventListener("click", () => { destinoFoto = ""; $("#cam").click(); });
@@ -488,23 +496,30 @@ $("#btNova").addEventListener("click", async () => {
   } catch (e) { avisar(e.message); }
 });
 
-// ------------------------------------------------------------ jogadores: nomes e quantidade
+// ------------------------------------------------------------ jogadores: nomes, duplas e quantidade
 const MIN_JOG = 2, MAX_JOG = 8;
-let linhasJog = [];                    // [{orig: nome atual (null se for novo), nome}]
+let linhasJog = [];                    // [{orig: nome atual no placar (null se for novo), nome, par, dupla}]
+const limpa = t => String(t || "").trim().replace(/\s+/g, " ");
+const rotuloDe = l => (l.dupla ? `${limpa(l.nome)} e ${limpa(l.par)}` : limpa(l.nome));
 function desenharJogadores() {
   $("#linhasJog").innerHTML = linhasJog.map((l, i) => `<div class="linhaJog">
-    <input data-i="${i}" value="${esc(l.nome)}" maxlength="24" placeholder="Nome" autocomplete="off" autocapitalize="words">
+    <div class="campos">
+      <input data-i="${i}" data-c="nome" value="${esc(l.nome)}" maxlength="24" placeholder="Nome" autocomplete="off" autocapitalize="words">
+      ${l.dupla ? `<input data-i="${i}" data-c="par" value="${esc(l.par)}" maxlength="24" placeholder="Parceiro(a)" autocomplete="off" autocapitalize="words">` : ""}
+    </div>
+    <button class="bt ${l.dupla ? "on" : ""}" data-dupla="${i}">Dupla</button>
     <button class="bt" data-tira="${i}" ${linhasJog.length <= MIN_JOG ? "disabled" : ""}>Tirar</button></div>`).join("");
   $("#btMaisJog").disabled = linhasJog.length >= MAX_JOG;
 }
 /* aplica a lista nova ao placar gravado e à rodada em aberto; devolve o texto do erro, ou "" se deu certo */
 function salvarJogadores() {
-  const nomes = linhasJog.map(l => l.nome.trim().replace(/\s+/g, " "));
-  if (nomes.some(n => !n)) return "Tem jogador sem nome.";
+  const linhas = linhasJog.map(l => ({ orig: l.orig, dupla: !!l.dupla, nome: limpa(l.nome), par: l.dupla ? limpa(l.par) : "" }));
+  if (linhas.some(l => !l.nome || (l.dupla && !l.par))) return "Tem jogador sem nome.";
+  const nomes = linhas.map(rotuloDe);
   if (new Set(nomes.map(n => n.toLowerCase())).size !== nomes.length) return "Tem nome repetido.";
-  if (nomes.length < MIN_JOG || nomes.length > MAX_JOG) return `São de ${MIN_JOG} a ${MAX_JOG} jogadores.`;
-  const p = lerPlacar(), novoDe = new Map();
-  linhasJog.forEach((l, i) => { if (l.orig !== null) novoDe.set(l.orig, nomes[i]); });
+  if (nomes.length < MIN_JOG || nomes.length > MAX_JOG) return `São de ${MIN_JOG} a ${MAX_JOG} participantes.`;
+  const p = lerPlacar(), duplasAntes = p.duplas || {}, novoDe = new Map(), linhaDe = new Map();
+  linhas.forEach((l, i) => { if (l.orig !== null) { novoDe.set(l.orig, nomes[i]); linhaDe.set(l.orig, l); } });
   const saem = p.jogadores.filter(n => !novoDe.has(n));
   const comPontos = saem.filter(n => p.rodadas.some(r => r.resultado[n] && r.resultado[n].linhas.length) || S.grupos.some(g => g.jogador === n && g.cartas.length));
   if (comPontos.length && !confirm(`Tirar ${comPontos.join(" e ")}? Os pontos de quem sai somem do placar desta partida.`)) return "Nada mudou.";
@@ -514,9 +529,17 @@ function salvarJogadores() {
     return { quando: r.quando, resultado: res };
   });
   p.jogadores = nomes;
+  p.duplas = {};
+  linhas.forEach((l, i) => { if (l.dupla) p.duplas[nomes[i]] = [l.nome, l.par]; });
   if (!gravarPlacar(p)) return "Não consegui gravar no aparelho.";
   // rodada em aberto: os grupos seguem o nome novo; os de quem saiu voltam para "A distribuir"
-  S.grupos.forEach(g => (g.jogador = novoDe.get(g.jogador) || ""));
+  S.grupos.forEach(g => {
+    if (g.de) {                         // "mão de Fulano" segue quem ocupa o mesmo lugar na dupla
+      const antes = duplasAntes[g.jogador], l = linhaDe.get(g.jogador), k = antes ? antes.indexOf(g.de) : -1;
+      if (l && l.dupla && k >= 0) g.de = [l.nome, l.par][k]; else delete g.de;
+    }
+    g.jogador = novoDe.get(g.jogador) || "";
+  });
   S.bateu = novoDe.get(S.bateu) || "";
   const morto = {};
   for (const [velho, novo] of novoDe) if (S.morto[velho] === false) morto[novo] = false;
@@ -525,17 +548,36 @@ function salvarJogadores() {
   return "";
 }
 $("#btJogadores").addEventListener("click", () => {
-  linhasJog = E.jogadores.map(n => ({ orig: n, nome: n }));
+  linhasJog = E.jogadores.map(n => {
+    const d = (E.duplas || {})[n];
+    return d ? { orig: n, nome: d[0], par: d[1], dupla: true } : { orig: n, nome: n, par: "", dupla: false };
+  });
   desenharJogadores(); $("#painel").style.display = "flex";
 });
-$("#linhasJog").addEventListener("input", ev => { if (ev.target.dataset.i !== undefined) linhasJog[+ev.target.dataset.i].nome = ev.target.value; });
+$("#linhasJog").addEventListener("input", ev => {
+  const d = ev.target.dataset;
+  if (d.i !== undefined) linhasJog[+d.i][d.c] = ev.target.value;
+});
 $("#linhasJog").addEventListener("click", ev => {
-  if (ev.target.dataset.tira === undefined) return;
-  linhasJog.splice(+ev.target.dataset.tira, 1); desenharJogadores();
+  const d = ev.target.dataset;
+  if (d.dupla !== undefined) {
+    const i = +d.dupla, l = linhasJog[i];
+    l.dupla = !l.dupla;
+    if (l.dupla && !limpa(l.par)) {     // "Leo e Julia" escrito numa linha só vira os dois campos
+      const m = limpa(l.nome).match(/^(.+?) e (.+)$/i);
+      if (m) { l.nome = m[1]; l.par = m[2]; }
+    }
+    desenharJogadores();
+    const campo = $(`#linhasJog input[data-i="${i}"][data-c="par"]`);
+    if (campo && !campo.value) campo.focus();
+    return;
+  }
+  if (d.tira === undefined) return;
+  linhasJog.splice(+d.tira, 1); desenharJogadores();
 });
 $("#btMaisJog").addEventListener("click", () => {
-  linhasJog.push({ orig: null, nome: "" }); desenharJogadores();
-  const campos = document.querySelectorAll("#linhasJog input"); campos[campos.length - 1].focus();
+  linhasJog.push({ orig: null, nome: "", par: "", dupla: false }); desenharJogadores();
+  const campos = document.querySelectorAll('#linhasJog input[data-c="nome"]'); campos[campos.length - 1].focus();
 });
 $("#btCancelaJog").addEventListener("click", () => ($("#painel").style.display = "none"));
 $("#btSalvaJog").addEventListener("click", () => {

@@ -3,6 +3,7 @@
 Roda inteiro no celular: tira a foto, lê as cartas, calcula pelas regras da casa e guarda o placar. Sem computador, sem internet.
 
 O botão **Jogadores**, no alto, muda os nomes e a quantidade de participantes (de 2 a 8) sem perder o placar.
+Marcando **Dupla** numa linha, os dois parceiros viram uma coluna só: batida e morto contam uma vez para a dupla, e a mão dos dois entra como desconto.
 
 ## Instalar no Android
 
