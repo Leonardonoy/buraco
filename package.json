@@ -1,0 +1,16 @@
+{
+  "name": "buraco-placar",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Placar de buraco: foto das cartas, regras da casa e placar acumulado, tudo no celular.",
+  "scripts": {
+    "sync": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.7.1",
+    "@capacitor/core": "8.7.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.7.1"
+  }
+}

@@ -1,0 +1,98 @@
+name: Gerar APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  ROBO_NOME: github-actions[bot]
+  ROBO_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+  DESTINO: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Testes das regras
+        run: node testes/testa_regras.js
+
+      # a pasta www vai para o ramo gh-pages: é a versão que abre no navegador do celular
+      - name: Publicar a versão web
+        run: |
+          rm -rf /tmp/web && cp -r www /tmp/web && cd /tmp/web
+          sed -i "s/buraco-v1/buraco-${GITHUB_SHA::7}/" sw.js
+          touch .nojekyll
+          git init -q -b gh-pages
+          git config user.name "$ROBO_NOME" && git config user.email "$ROBO_EMAIL"
+          git add -A && git commit -qm "versão web ${GITHUB_SHA::7}"
+          git push -f "$DESTINO" gh-pages
+
+      - name: Dependências
+        run: npm ci
+
+      - name: Copiar o app para o projeto Android
+        run: npx cap sync android
+
+      # com os segredos CHAVE_B64 e CHAVE_SENHA o APK sai com assinatura fixa; sem eles, sai um APK de teste
+      - name: Chave de assinatura
+        env:
+          CHAVE_B64: ${{ secrets.CHAVE_B64 }}
+        run: |
+          if [ -n "$CHAVE_B64" ]; then
+            echo "$CHAVE_B64" | base64 -d > android/app/buraco.keystore
+            echo "TIPO=release" >> "$GITHUB_ENV"
+          else
+            echo "TIPO=debug" >> "$GITHUB_ENV"
+          fi
+
+      - name: Compilar o APK
+        working-directory: android
+        env:
+          CHAVE_SENHA: ${{ secrets.CHAVE_SENHA }}
+        run: |
+          set -o pipefail
+          chmod +x gradlew
+          if [ "$TIPO" = release ]; then tarefa=assembleRelease; else tarefa=assembleDebug; fi
+          ./gradlew "$tarefa" --no-daemon --console=plain 2>&1 | tee ../compilacao.log
+          cp "app/build/outputs/apk/$TIPO/app-$TIPO.apk" ../buraco.apk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: buraco-apk
+          path: buraco.apk
+          if-no-files-found: error
+
+      - uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v${{ github.run_number }}
+          name: Buraco v${{ github.run_number }}
+          body: Baixe o buraco.apk no celular Android e toque nele para instalar.
+          files: buraco.apk
+          make_latest: true
+
+      # se algo falhar, o fim do registro vai para o ramo "diagnostico", para dar para ler de fora
+      - name: Guardar o registro se algo falhar
+        if: failure()
+        run: |
+          rm -rf /tmp/diag && mkdir /tmp/diag && cd /tmp/diag
+          if [ -f "$GITHUB_WORKSPACE/compilacao.log" ]; then tail -c 300000 "$GITHUB_WORKSPACE/compilacao.log" > registro.txt; else echo "falhou antes da compilação do Android" > registro.txt; fi
+          git init -q -b diagnostico
+          git config user.name "$ROBO_NOME" && git config user.email "$ROBO_EMAIL"
+          git add -A && git commit -qm "registro da compilação $GITHUB_RUN_NUMBER"
+          git push -f "$DESTINO" diagnostico

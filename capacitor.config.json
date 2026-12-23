@@ -1,0 +1,11 @@
+{
+  "appId": "br.casa.buraco",
+  "appName": "Buraco",
+  "webDir": "www",
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK",
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}
