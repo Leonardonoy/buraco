@@ -1,0 +1,16 @@
+// Usado só na compilação do GitHub (--init-script).
+// O Maven Central às vezes recusa os robôs do GitHub com erro 429 (Too Many Requests).
+// Este roteiro põe o espelho do Maven Central mantido pelo Google na frente, em todos os módulos;
+// o que o espelho não tiver continua vindo dos repositórios normais.
+def ESPELHO = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+allprojects {
+    buildscript {
+        repositories {
+            maven { url = uri(ESPELHO) }
+        }
+    }
+    repositories {
+        maven { url = uri(ESPELHO) }
+    }
+}
