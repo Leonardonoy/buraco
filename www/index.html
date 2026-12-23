@@ -21,6 +21,9 @@
   header h1 { margin:0; font-size:17px; font-weight:600; letter-spacing:.02em; }
   .cab { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:7px; }
   .cab .bt { background:rgba(255,255,255,.16); border-color:transparent; color:#fff; padding:5px 12px; }
+  .seg { display:inline-flex; border-radius:9px; overflow:hidden; background:rgba(255,255,255,.16); margin-right:auto; }
+  .seg button { border:0; background:none; color:#fff; padding:5px 11px; font-size:14px; cursor:pointer; }
+  .seg button.on { background:#fff; color:var(--feltro); font-weight:650; }
   #historico { overflow-x:auto; }
   #painel { position:fixed; inset:0; background:rgba(0,0,0,.6); display:none; align-items:flex-start; justify-content:center; z-index:12;
             padding:calc(56px + env(safe-area-inset-top, 0px)) 14px 14px; overflow:auto; }
@@ -96,7 +99,7 @@
 </head>
 <body>
 <header>
-  <div class="cab"><h1>Buraco · placar</h1><button class="bt" id="btJogadores">Jogadores</button></div>
+  <div class="cab"><h1>Placar</h1><span class="seg" id="modo"><button data-modo="buraco">Buraco</button><button data-modo="tranca">Tranca</button></span><button class="bt" id="btJogadores">Jogadores</button></div>
   <div id="placar"></div>
 </header>
 <main>
@@ -107,6 +110,7 @@
       <button class="bt" id="btFotoAtual" hidden>Ver foto</button>
     </span>
   </div>
+  <p class="dica" id="regrasTranca" hidden>Tranca: toda carta vale 10. Vale sequência do mesmo naipe (do 4 ao Ás) e trinca; o 2 é curinga. Canastra limpa 200, suja 100. Cada 3 vermelho vale +100 com canastra e −100 sem. Batida +100, sem morto −100.</p>
   <p class="dica">Foto de perto e de cima, um jogador por vez, é a que lê melhor. Confira cada grupo com a foto: toque no grupo, depois na carta errada para tirar, e use as teclas para pôr a certa.</p>
   <div id="jogadores"></div>
   <div id="resumo"></div>
@@ -155,7 +159,7 @@ const sinal = n => (n > 0 ? "+" : "") + fmt(n);
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const CHAVE = "buraco-rodada";
 
-let E = { jogadores: [], duplas: {}, rodadas: [], acumulado: {} };   // estado gravado no servidor
+let E = { jogadores: [], duplas: {}, modo: "buraco", rodadas: [], acumulado: {} };   // estado gravado no servidor
 let R = { grupos: {}, jogadores: {} };                   // cálculo da rodada em aberto
 let S = { grupos: [], bateu: "", morto: {}, sel: null, naipe: "♠", prox: 1 };
 let fotoAtual = "", destinoFoto = "", abertos = new Set();
@@ -192,9 +196,9 @@ function estadoDe(p) {
   const rodadas = p.rodadas.map(r => {
     const totais = {};
     p.jogadores.forEach(n => { totais[n] = (r.resultado[n] || {}).total || 0; acumulado[n] += totais[n]; });
-    return { quando: r.quando, totais, resultado: r.resultado };
+    return { quando: r.quando, modo: r.modo || "buraco", totais, resultado: r.resultado };
   });
-  return { jogadores: p.jogadores, duplas: p.duplas || {}, rodadas, acumulado };
+  return { jogadores: p.jogadores, duplas: p.duplas || {}, modo: p.modo || "buraco", rodadas, acumulado };
 }
 const dois = n => String(n).padStart(2, "0");
 const agora = () => { const d = new Date(); return `${dois(d.getDate())}/${dois(d.getMonth() + 1)} ${dois(d.getHours())}:${dois(d.getMinutes())}`; };
@@ -205,8 +209,10 @@ async function api(rota, corpo) {
   if (rota === "/api/salvar") {
     const r = Regras.calcular(corpo, p.jogadores);
     if (r.erros || r.pendentes) throw new Error("há grupo com erro ou sem jogador");
-    p.rodadas.push({ quando: agora(), resultado: r.jogadores });
+    p.rodadas.push({ quando: agora(), modo: corpo.modo || "buraco", resultado: r.jogadores });
     if (!gravarPlacar(p)) throw new Error("não consegui gravar no aparelho");
+  } else if (rota === "/api/modo") {
+    p.modo = corpo.modo === "tranca" ? "tranca" : "buraco"; gravarPlacar(p);
   } else if (rota === "/api/desfazer") {
     p.rodadas.pop(); gravarPlacar(p);
   } else if (rota === "/api/nova_partida") {
@@ -219,7 +225,7 @@ async function api(rota, corpo) {
         localStorage.setItem(ANTERIORES, JSON.stringify(velhas.slice(-20)));
       } catch (e) {}
     }
-    p = { jogadores: nomes.length ? nomes : p.jogadores, duplas: nomes.length ? {} : p.duplas || {}, rodadas: [] };
+    p = { jogadores: nomes.length ? nomes : p.jogadores, duplas: nomes.length ? {} : p.duplas || {}, modo: p.modo || "buraco", rodadas: [] };
     gravarPlacar(p);
   }
   return estadoDe(p);
@@ -261,7 +267,7 @@ async function lerFoto(arquivo) {
   return saida;
 }
 
-const pedido = () => ({ grupos: S.grupos.map(g => ({ id: g.id, jogador: g.jogador, tipo: g.tipo, cartas: g.cartas })), bateu: S.bateu, morto: mortos() });
+const pedido = () => ({ grupos: S.grupos.map(g => ({ id: g.id, jogador: g.jogador, tipo: g.tipo, cartas: g.cartas })), bateu: S.bateu, morto: mortos(), modo: E.modo });
 const mortos = () => Object.fromEntries(E.jogadores.map(n => [n, S.morto[n] !== false]));
 const grupoSel = () => S.grupos.find(g => g.id === S.sel);
 
@@ -276,7 +282,9 @@ function mudou() {
 function desenhar() {
   const ordem = [...E.jogadores].sort((a, b) => (E.acumulado[b] || 0) - (E.acumulado[a] || 0));
   $("#placar").innerHTML = ordem.map(n => `<span>${esc(n)}<b>${fmt(E.acumulado[n] || 0)}</b></span>`).join("");
-  $("#titulo").textContent = "Rodada " + (E.rodadas.length + 1);
+  $("#titulo").textContent = "Rodada " + (E.rodadas.length + 1) + (E.modo === "tranca" ? " · tranca" : "");
+  document.querySelectorAll("#modo button").forEach(b => b.classList.toggle("on", b.dataset.modo === E.modo));
+  $("#regrasTranca").hidden = E.modo !== "tranca";
   $("#btFotoAtual").hidden = !fotoAtual;
 
   const blocos = E.jogadores.map(n => blocoJogador(n));
@@ -308,6 +316,7 @@ function blocoJogador(n) {
       <button class="bt" data-a="arquivo">Arquivo</button>
       <button class="bt" data-a="novo">+ Grupo</button>
       ${par ? par.map(m => `<button class="bt" data-a="mao-de" data-m="${esc(m)}">+ Mão de ${esc(m)}</button>`).join("") : ""}
+      ${E.modo === "tranca" ? `<button class="bt" data-a="tres">+ 3 vermelho</button>` : ""}
       <button class="bt ${S.bateu === n ? "on" : ""}" data-a="bateu">${par ? "Dupla bateu" : "Bateu"}</button>
       <button class="bt ${S.morto[n] !== false ? "on" : ""}" data-a="morto">${par ? "Dupla pegou o morto" : "Pegou o morto"}</button>
     </div>
@@ -347,7 +356,7 @@ function desenharHistorico() {
   E.rodadas.forEach((r, i) => {
     h += `<tr class="rod" data-r="${i}"><td>${i + 1}</td>${E.jogadores.map(n => `<td>${fmt(r.totais[n] || 0)}</td>`).join("")}</tr>`;
     if (abertos.has(i)) {
-      h += `<tr><td class="det" colspan="${E.jogadores.length + 1}">${E.jogadores.map(n => {
+      h += `<tr><td class="det" colspan="${E.jogadores.length + 1}">${r.modo === "tranca" ? "Contada como tranca.<br>" : ""}${E.jogadores.map(n => {
         const res = r.resultado[n]; if (!res) return "";
         return `<b>${esc(n)}</b>: ` + (res.linhas.map(l => `${esc(l.rotulo)} ${sinal(l.pontos)}`).join(" · ") || "nada");
       }).join("<br>")}</td></tr>`;
@@ -438,6 +447,13 @@ $("#jogadores").addEventListener("click", ev => {
   if (a === "foto" || a === "arquivo") { destinoFoto = n; $(a === "foto" ? "#cam" : "#arq").click(); return; }
   if (a === "novo") S.sel = novoGrupo(n).id;
   if (a === "mao-de") { const g = novoGrupo(n, { tipo: "mao" }); g.de = alvo.dataset.m; S.sel = g.id; }
+  if (a === "tres") {                    // 3 vermelho fica num grupo só dele; o naipe não muda a conta
+    const eh3 = c => c === "3♥" || c === "3♦";
+    let g = S.grupos.find(x => x.jogador === n && x.tipo === "jogo" && x.cartas.length && x.cartas.every(eh3));
+    if (g && g.cartas.length >= 4) { avisar("O baralho só tem quatro 3 vermelhos."); return; }
+    if (!g) g = novoGrupo(n);
+    g.cartas.push(g.cartas.length % 2 ? "3♦" : "3♥"); S.sel = g.id;
+  }
   if (a === "bateu") S.bateu = S.bateu === n ? "" : n;
   if (a === "morto") S.morto[n] = S.morto[n] === false;
   mudou();
@@ -526,7 +542,7 @@ function salvarJogadores() {
   p.rodadas = p.rodadas.map(r => {
     const res = {};
     for (const [velho, novo] of novoDe) if (r.resultado[velho]) res[novo] = r.resultado[velho];
-    return { quando: r.quando, resultado: res };
+    return { quando: r.quando, modo: r.modo, resultado: res };
   });
   p.jogadores = nomes;
   p.duplas = {};
@@ -547,6 +563,12 @@ function salvarJogadores() {
   E = estadoDe(p);
   return "";
 }
+$("#modo").addEventListener("click", async ev => {
+  const m = ev.target.dataset.modo;
+  if (!m || m === E.modo) return;
+  E = await api("/api/modo", { modo: m });
+  mudou(); avisar(m === "tranca" ? "Contando como tranca." : "Contando como buraco.");
+});
 $("#btJogadores").addEventListener("click", () => {
   linhasJog = E.jogadores.map(n => {
     const d = (E.duplas || {})[n];

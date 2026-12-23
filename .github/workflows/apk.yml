@@ -31,7 +31,7 @@ jobs:
           cache: gradle
 
       - name: Testes das regras
-        run: node testes/testa_regras.js
+        run: node testes/testa_regras.js && node testes/testa_tranca.js
 
       # a pasta www vai para o ramo gh-pages: é a versão que abre no navegador do celular
       - name: Publicar a versão web

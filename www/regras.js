@@ -139,6 +139,7 @@
 
   /* pedido = {grupos: [{id, jogador, tipo: "jogo"|"mao", cartas: [..]}], bateu: nome, morto: {nome: bool}} */
   function calcular(pedido, jogadores) {
+    if (pedido.modo === "tranca") return calcularTranca(pedido, jogadores);
     const porGrupo = {}, jogos = {}, mao = {};
     jogadores.forEach(n => { jogos[n] = []; mao[n] = []; });
     let erros = 0, pendentes = 0;
@@ -166,6 +167,109 @@
     return { grupos: porGrupo, jogadores: resultado, erros, pendentes };
   }
 
-  const api = { REGRAS, VALORES, pontosCarta, lerCartas, sequencia, avaliarJogo, pontuarJogador, calcular };
+  // ================================================================ TRANCA
+  // Mesma mesa, outra conta. Mudou a regra da casa, muda em TRANCA.
+  const TRANCA = {
+    valor_carta: 10,            // toda carta vale 10, na mesa e na mão (o 2 também)
+    tres_vermelho: 100,         // cada 3 vermelho na mesa: +100 se o participante tem canastra, -100 se não tem
+    tres_vermelho_na_mao: 100,  // desconto de cada 3 vermelho que ficou na mão
+    canastra_min: 7, bonus_limpa: 200, bonus_suja: 100,
+    seq_max: 11,                // sequência vai do 4 ao Ás; o Ás só entra depois do Rei
+    batida: 100, sem_morto: -100,
+  };
+  const tresVermelho = c => c === "3♥" || c === "3♦";
+  const somaMaoTranca = cartas => cartas.reduce((t, c) => t + (tresVermelho(c) ? TRANCA.tres_vermelho_na_mao : TRANCA.valor_carta), 0);
+
+  /* jogo de tranca: sequência do mesmo naipe (4 ao Ás), trinca (mesmo valor) ou grupo de 3 vermelhos; o 2 é sempre curinga */
+  function avaliarJogoTranca(cartas) {
+    const n = cartas.length;
+    const base = { n, pontos_cartas: n * TRANCA.valor_carta, bonus: 0, canastra: null, curingas: 0, cartas: cartas.join(" ") };
+    if (n && cartas.every(tresVermelho)) { base.tipo = "tres_vermelho"; base.pontos_cartas = 0; base.total = 0; return base; }   // o sinal depende de ter canastra
+    const dois = cartas.filter(c => valor(c) === "2"), outras = cartas.filter(c => valor(c) !== "2");
+    const fecha = (tipo, texto) => {
+      base.tipo = tipo; base.curingas = dois.length;
+      if (texto) base.cartas = texto;
+      if (n >= TRANCA.canastra_min) {
+        base.canastra = dois.length ? "suja" : "limpa";
+        base.bonus = dois.length ? TRANCA.bonus_suja : TRANCA.bonus_limpa;
+      }
+      base.total = base.pontos_cartas + base.bonus;
+      return base;
+    };
+    if (n >= 3 && outras.length >= 2 && !outras.some(c => valor(c) === "3")) {
+      if (outras.every(c => valor(c) === valor(outras[0]))) return fecha("trinca");
+      const np = naipe(outras[0]);
+      if (outras.every(c => naipe(c) === np)) {
+        const pos = outras.map(c => (valor(c) === "A" ? 14 : POS[valor(c)]));
+        const lo = Math.min(...pos), hi = Math.max(...pos), buracos = hi - lo + 1 - pos.length;
+        if (new Set(pos).size === pos.length && buracos <= dois.length && n <= TRANCA.seq_max) {
+          const livres = dois.slice(), tem = new Set(pos), ordem = [];
+          for (let q = lo; q <= hi; q++) ordem.push(tem.has(q) ? VAL_POS[q] + np : `[${livres.shift()}]`);
+          for (const c of livres) { if (hi < 14) ordem.push(`[${c}]`); else ordem.unshift(`[${c}]`); }
+          return fecha("sequencia", ordem.join(" "));
+        }
+      }
+    }
+    base.tipo = "invalido";
+    base.total = -somaMaoTranca(cartas);   // grupo que não é jogo conta como mão
+    return base;
+  }
+
+  function pontuarJogadorTranca(jogos, mao, bateu, pegouMorto) {
+    const linhas = [], avisos = [];
+    let total = 0;
+    const avs = jogos.filter(c => c.length).map(avaliarJogoTranca);
+    const temCanastra = avs.some(a => a.canastra);
+    for (const av of avs) {
+      let rotulo, pontos = av.total;
+      if (av.tipo === "tres_vermelho") {
+        pontos = (temCanastra ? 1 : -1) * TRANCA.tres_vermelho * av.n;
+        rotulo = `3 vermelho (${av.cartas}) · ${temCanastra ? "com" : "sem"} canastra`;
+      } else if (av.tipo === "invalido") { avisos.push(`${av.cartas} não forma jogo: contei como mão`); rotulo = `Não é jogo (${av.cartas})`; }
+      else rotulo = (av.tipo === "trinca" ? "Trinca " : "") + av.cartas;
+      if (av.canastra) rotulo += ` · canastra ${av.canastra}`;
+      linhas.push({ rotulo, pontos, tipo: av.tipo, cartas: av.pontos_cartas, bonus: av.bonus });
+      total += pontos;
+    }
+    if (mao.length) { const d = somaMaoTranca(mao); linhas.push({ rotulo: `Mão (${mao.join(" ")})`, pontos: -d, tipo: "mao" }); total -= d; }
+    if (bateu) { linhas.push({ rotulo: "Batida", pontos: TRANCA.batida, tipo: "batida" }); total += TRANCA.batida; }
+    if (!pegouMorto) { linhas.push({ rotulo: "Não pegou o morto", pontos: TRANCA.sem_morto, tipo: "morto" }); total += TRANCA.sem_morto; }
+    return { linhas, total, avisos };
+  }
+
+  function calcularTranca(pedido, jogadores) {
+    const porGrupo = {}, jogos = {}, mao = {}, lidos = [];
+    jogadores.forEach(n => { jogos[n] = []; mao[n] = []; });
+    let erros = 0, pendentes = 0;
+    for (const g of pedido.grupos || []) {
+      const gid = String(g.id);
+      let cartas;
+      try { cartas = lerCartas((g.cartas || []).join(" ")); } catch (e) { porGrupo[gid] = { erro: e.message }; erros++; continue; }
+      if (!cartas.length) { porGrupo[gid] = { texto: "sem cartas", pontos: 0 }; continue; }
+      const dono = g.jogador in jogos ? g.jogador : null;
+      if (!dono) pendentes++; else (g.tipo === "mao" ? mao : jogos)[dono].push(cartas);
+      lidos.push({ gid, cartas, tipo: g.tipo, dono });
+    }
+    const temCanastra = {};
+    jogadores.forEach(n => (temCanastra[n] = jogos[n].some(c => avaliarJogoTranca(c).canastra)));
+    for (const l of lidos) {
+      if (l.tipo === "mao") { porGrupo[l.gid] = { texto: "mão", pontos: -somaMaoTranca(l.cartas) }; continue; }
+      const av = avaliarJogoTranca(l.cartas);
+      if (av.tipo === "invalido") porGrupo[l.gid] = { texto: "não forma jogo: conta como mão", pontos: av.total, aviso: true };
+      else if (av.tipo === "tres_vermelho") {
+        const com = !!(l.dono && temCanastra[l.dono]);
+        porGrupo[l.gid] = { texto: `3 vermelho · ${com ? "com" : "sem"} canastra`, pontos: (com ? 1 : -1) * TRANCA.tres_vermelho * av.n };
+      } else {
+        const nome = av.tipo === "trinca" ? "trinca" : av.cartas;
+        porGrupo[l.gid] = { texto: av.canastra ? `${nome} · canastra ${av.canastra} · ${av.pontos_cartas} + ${av.bonus}` : nome, pontos: av.total, aviso: av.curingas > 1 };
+      }
+    }
+    const resultado = {}, morto = pedido.morto || {};
+    for (const n of jogadores)
+      resultado[n] = pontuarJogadorTranca(jogos[n], [].concat(...mao[n]), pedido.bateu === n, morto[n] !== false);
+    return { grupos: porGrupo, jogadores: resultado, erros, pendentes };
+  }
+
+  const api = { REGRAS, TRANCA, VALORES, pontosCarta, lerCartas, sequencia, avaliarJogo, pontuarJogador, calcular, avaliarJogoTranca, pontuarJogadorTranca };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else raiz.Regras = api;
 })(typeof self !== "undefined" ? self : this);

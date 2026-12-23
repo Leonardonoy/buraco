@@ -5,6 +5,18 @@ Roda inteiro no celular: tira a foto, lê as cartas, calcula pelas regras da cas
 O botão **Jogadores**, no alto, muda os nomes e a quantidade de participantes (de 2 a 8) sem perder o placar.
 Marcando **Dupla** numa linha, os dois parceiros viram uma coluna só: batida e morto contam uma vez para a dupla, e a mão dos dois entra como desconto.
 
+## Buraco ou Tranca
+
+O seletor **Buraco | Tranca**, no alto, troca a forma de contar. Vale para a rodada em aberto e para as próximas; as rodadas já fechadas ficam como foram contadas.
+
+Conta da tranca usada aqui (constantes em `TRANCA`, em `www/regras.js`):
+
+- Toda carta vale 10, na mesa e na mão. O 2 é sempre curinga.
+- Jogo é sequência do mesmo naipe, do 4 ao Ás (o Ás só depois do Rei), ou trinca (cartas do mesmo valor). O 3 não entra em jogo.
+- Canastra (7 cartas ou mais): limpa 200, suja 100.
+- 3 vermelho na mesa: +100 cada se o participante tem canastra, −100 cada se não tem. Na mão, −100.
+- Batida +100. Sem morto −100.
+
 ## Instalar no Android
 
 No celular, abra **https://github.com/Leonardonoy/buraco/releases/latest/download/buraco.apk** e toque no arquivo baixado. Na primeira vez o Android pede para liberar a instalação por aquele navegador.
@@ -33,7 +45,7 @@ A chave é criada uma vez com `keytool -genkeypair -keystore buraco.keystore -st
 - `www/`: o app. `index.html` (tela), `regras.js` (pontuação), `leitura.js` + `moldes.js` (leitura das cartas), `sw.js` e `manifest.webmanifest` (uso sem internet e instalação pelo navegador).
 - `android/`: projeto Android (Capacitor 8) que embrulha a pasta `www`.
 - `.github/workflows/apk.yml`: o fluxo que compila e publica.
-- `testes/`: confere o `regras.js` contra o motor original em Python.
+- `testes/`: confere o `regras.js` contra o motor original em Python (buraco) e contra casos feitos à mão (tranca).
 
 ## Avisos
 
